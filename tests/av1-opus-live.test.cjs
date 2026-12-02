@@ -19,11 +19,15 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 
+const SAFARI_UA = 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15';
 global.self = {
     navigator: {
-        userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15'
+        userAgent: SAFARI_UA
     }
 };
+// Browser は読み込みのときに navigator の UA を判定する。Node の navigator は差し替えられないため、判定結果を Safari にする
+const browserModule = require('../src/utils/browser.ts');
+Object.assign(browserModule.default, browserModule.parseUserAgent(SAFARI_UA));
 
 const {default: TSDemuxer} = require('../src/demux/ts-demuxer.ts');
 const {StreamType} = require('../src/demux/pat-pmt-pes.ts');

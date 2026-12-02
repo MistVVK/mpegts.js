@@ -91,7 +91,7 @@ type SequenceHeaderDetails = {
     delta_frame_id_length_minus_2?: number;
     reduced_still_picture_header: boolean;
     decoder_model_info_present_flag: boolean;
-    operating_points_cnt_minus_1?: number;
+    operating_points_cnt_minus_1: number;
     operating_points: OperatingPoint[];
     buffer_removal_time_length_minus_1: number;
     frame_presentation_time_length_minus_1: number;
@@ -298,20 +298,20 @@ class AV1OBUParser {
     static parseSeuqneceHeader(uint8array: Uint8Array): Omit<AV1Metadata, 'sequence_header_data'> {
         let gb = new AV1BitReader(uint8array);
 
-        let seq_profile = gb.readBits(3);
-        let still_picture = gb.readBool();
-        let reduced_still_picture_header = gb.readBool();
+        const seq_profile = gb.readBits(3);
+        const still_picture = gb.readBool();
+        const reduced_still_picture_header = gb.readBool();
         if (seq_profile > 2 || (reduced_still_picture_header && !still_picture)) {
             throw new Error('Invalid AV1 sequence header profile or still-picture flags');
         }
 
-        let fps = 0, fps_fixed = false, fps_num = 0, fps_den = 1;
+        let fps = 0, fps_fixed = true, fps_num = 0, fps_den = 1;
         let decoder_model_info_present_flag = false;
         let buffer_delay_length_minus_1 = 0;
         let buffer_removal_time_length_minus_1 = 0;
         let frame_presentation_time_length_minus_1 = 0;
         let operating_points_cnt_minus_1 = 0;
-        let operating_points: OperatingPoint[] = [];
+        const operating_points: OperatingPoint[] = [];
         if (reduced_still_picture_header) {
             operating_points.push({
                 operating_point_idc: 0,
@@ -319,19 +319,30 @@ class AV1OBUParser {
                 tier: 0,
             });
         } else {
-            let timing_info_present_flag = gb.readBool();
+            const timing_info_present_flag = gb.readBool();
             if (timing_info_present_flag) {
                 // timing_info
-                let num_units_in_display_tick = gb.readBits(32);
-                let time_scale = gb.readBits(32);
+                const num_units_in_display_tick = gb.readBits(32);
+                const time_scale = gb.readBits(32);
                 if (num_units_in_display_tick === 0 || time_scale === 0) {
                     throw new Error('Invalid AV1 timing information');
                 }
-                let equal_picture_interval = gb.readBool();
+                const equal_picture_interval = gb.readBool();
                 let num_ticks_per_picture_minus_1 = 0;
                 if (equal_picture_interval) {
-                    num_ticks_per_picture_minus_1 = gb.readUEG();
+                    let leading = 0;
+                    while (true) {
+                        const value = gb.readBits(1);
+                        if (value !== 0) { break; }
+                        leading += 1;
+                    }
+                    if (leading >= 32) {
+                        num_ticks_per_picture_minus_1 = 0xFFFFFFFF;
+                    } else if (leading > 0) {  // readBits(0) would return the whole current word
+                        num_ticks_per_picture_minus_1 = (Math.pow(2, leading) - 1) + gb.readBits(leading);
+                    }
                 }
+                // A picture lasts num_ticks_per_picture_minus_1 + 1 display ticks
                 fps_den = num_units_in_display_tick * (num_ticks_per_picture_minus_1 + 1);
                 fps_num = time_scale;
                 if (!Number.isSafeInteger(fps_den) || fps_den <= 0) {
@@ -350,12 +361,12 @@ class AV1OBUParser {
                 }
             }
 
-            let initial_display_delay_present_flag = gb.readBool();
+            const initial_display_delay_present_flag = gb.readBool();
             operating_points_cnt_minus_1 = gb.readBits(5);
             for (let i = 0; i <= operating_points_cnt_minus_1; i++) {
-                let operating_point_idc = gb.readBits(12);
-                let level = gb.readBits(5);
-                let tier = level > 7 ? gb.readBits(1) : 0;
+                const operating_point_idc = gb.readBits(12);
+                const level = gb.readBits(5);
+                const tier = level > 7 ? gb.readBits(1) : 0;
 
                 operating_points.push({
                     operating_point_idc,
@@ -375,7 +386,7 @@ class AV1OBUParser {
                 }
 
                 if (initial_display_delay_present_flag) {
-                    let initial_display_delay_present_for_this_op = gb.readBool();
+                    const initial_display_delay_present_for_this_op = gb.readBool();
                     if (initial_display_delay_present_for_this_op) {
                         gb.readBits(4);
                     }
@@ -383,14 +394,14 @@ class AV1OBUParser {
             }
         }
 
-        let operating_point = 0;
-        let { level, tier } = operating_points[operating_point];
+        const operating_point = 0;
+        const { level, tier } = operating_points[operating_point];
 
-        let frame_width_bits_minus_1 = gb.readBits(4);
-        let frame_height_bits_minus_1 = gb.readBits(4);
+        const frame_width_bits_minus_1 = gb.readBits(4);
+        const frame_height_bits_minus_1 = gb.readBits(4);
 
-        let max_frame_width = gb.readBits(frame_width_bits_minus_1 + 1) + 1;
-        let max_frame_height = gb.readBits(frame_height_bits_minus_1 + 1) + 1;
+        const max_frame_width = gb.readBits(frame_width_bits_minus_1 + 1) + 1;
+        const max_frame_height = gb.readBits(frame_height_bits_minus_1 + 1) + 1;
 
         let frame_id_numbers_present_flag = false;
         if (!reduced_still_picture_header) {
@@ -400,15 +411,15 @@ class AV1OBUParser {
         let additional_frame_id_length_minus_1: number | undefined = undefined;
         if (frame_id_numbers_present_flag) {
             delta_frame_id_length_minus_2 = gb.readBits(4);
-            additional_frame_id_length_minus_1 = gb.readBits(4);
+            additional_frame_id_length_minus_1 = gb.readBits(3);
         }
 
-        let SELECT_SCREEN_CONTENT_TOOLS = 2;
-        let SELECT_INTEGER_MV = 2;
+        const SELECT_SCREEN_CONTENT_TOOLS = 2;
+        const SELECT_INTEGER_MV = 2;
 
-        let use_128x128_superblock = gb.readBool();
-        let enable_filter_intra = gb.readBool();
-        let enable_intra_edge_filter = gb.readBool();
+        const use_128x128_superblock = gb.readBool();
+        const enable_filter_intra = gb.readBool();
+        const enable_intra_edge_filter = gb.readBool();
         let enable_interintra_compound = false;
         let enable_masked_compound = false;
         let enable_warped_motion = false;
@@ -429,14 +440,14 @@ class AV1OBUParser {
                 enable_jnt_comp = gb.readBool();
                 enable_ref_frame_mvs = gb.readBool();
             }
-            let seq_choose_screen_content_tools = gb.readBool();
+            const seq_choose_screen_content_tools = gb.readBool();
             if (seq_choose_screen_content_tools) {
                 seq_force_screen_content_tools = SELECT_SCREEN_CONTENT_TOOLS;
             } else {
                 seq_force_screen_content_tools = gb.readBits(1);
             }
             if (seq_force_screen_content_tools) {
-                let seq_choose_integer_mv = gb.readBool();
+                const seq_choose_integer_mv = gb.readBool();
                 if (seq_choose_integer_mv) {
                     seq_force_integer_mv = SELECT_INTEGER_MV;
                 } else {
@@ -446,18 +457,18 @@ class AV1OBUParser {
                 seq_force_integer_mv = SELECT_INTEGER_MV;
             }
             if (enable_order_hint) {
-                let order_hint_bits_minus_1 = gb.readBits(3);
+                const order_hint_bits_minus_1 = gb.readBits(3);
                 OrderHintBits = order_hint_bits_minus_1 + 1;
             } else {
                 OrderHintBits = 0;
             }
         }
 
-        let enable_superres = gb.readBool();
-        let enable_cdef = gb.readBool();
-        let enable_restoration = gb.readBool();
+        const enable_superres = gb.readBool();
+        const enable_cdef = gb.readBool();
+        const enable_restoration = gb.readBool();
         // color_config
-        let high_bitdepth = gb.readBool();
+        const high_bitdepth = gb.readBool();
         let bitDepth = 8;
         let twelve_bit = false;
         if (seq_profile === 2 && high_bitdepth) {
@@ -470,11 +481,11 @@ class AV1OBUParser {
         if (seq_profile !== 1) {
             mono_chrome = gb.readBool();
         }
-        let numPlanes = mono_chrome ? 1 : 3;
-        let color_description_present_flag = gb.readBool();
-        let CP_BT_709 = 1, CP_UNSPECIFIED = 2;
-        let TC_UNSPECIFIED = 2, TC_SRGB = 13;
-        let MC_UNSPECIFIED = 2, MC_IDENTITY = 0;
+        const numPlanes = mono_chrome ? 1 : 3;
+        const color_description_present_flag = gb.readBool();
+        const CP_BT_709 = 1, CP_UNSPECIFIED = 2;
+        const TC_UNSPECIFIED = 2, TC_SRGB = 13;
+        const MC_UNSPECIFIED = 2, MC_IDENTITY = 0;
         let color_primaries = CP_UNSPECIFIED;
         let transfer_characteristics = TC_UNSPECIFIED;
         let matrix_coefficients = MC_UNSPECIFIED;
@@ -524,14 +535,15 @@ class AV1OBUParser {
                 }
                 gb.readBits(1); // separate_uv_delta_q
             }
+            const separate_uv_delta_q = gb.readBits(1);
         }
         //
         gb.readBool(); // film_grain_params_present
 
         gb.destroy();
-        gb = null;
+        gb = null!;
 
-        let codec_mimetype = `av01.${seq_profile}.${AV1OBUParser.getLevelString(level, tier)}.${bitDepth.toString(10).padStart(2, '0')}`;
+        const codec_mimetype = `av01.${seq_profile}.${AV1OBUParser.getLevelString(level, tier)}.${bitDepth.toString(10).padStart(2, '0')}`;
         return {
             codec_mimetype,
             level: level,
@@ -587,30 +599,30 @@ class AV1OBUParser {
     }
 
     static parseOBUFrameHeader(uint8array: Uint8Array, temporal_id: number, spatial_id: number, meta: AV1Metadata) {
-        let { sequence_header } = meta;
+        const { sequence_header } = meta;
         const result: AV1Metadata = {...meta};
 
         let gb = new AV1BitReader(uint8array);
         // obu_type is OBU_FRAME_HEADER, SeenFrameHeader = 0, OBU_REDUNDANT_FRAME_HEADER 1
-        let NUM_REF_FRAMES = 8;
-        let KEY_FRAME = 0;
-        let INTER_FRAME = 1;
-        let INTRA_ONLY_FRAME = 2;
-        let SWITCH_FRAME = 3;
-        let SELECT_SCREEN_CONTENT_TOOLS = 2;
-        let SELECT_INTEGER_MV = 2;
-        let PRIMARY_REF_NONE = 7;
+        const NUM_REF_FRAMES = 8;
+        const KEY_FRAME = 0;
+        const INTER_FRAME = 1;
+        const INTRA_ONLY_FRAME = 2;
+        const SWITCH_FRAME = 3;
+        const SELECT_SCREEN_CONTENT_TOOLS = 2;
+        const SELECT_INTEGER_MV = 2;
+        const PRIMARY_REF_NONE = 7;
 
-        let FrameWidth = sequence_header.max_frame_width;
-        let FrameHeight = sequence_header.max_frame_height;
-        let RenderWidth = FrameWidth; // Stub
-        let RenderHeight = FrameHeight; // Stub
+        const FrameWidth = sequence_header.max_frame_width;
+        const FrameHeight = sequence_header.max_frame_height;
+        const RenderWidth = FrameWidth; // Stub
+        const RenderHeight = FrameHeight; // Stub
 
         let idLen = 0;
         if (sequence_header.frame_id_numbers_present_flag) {
             idLen = sequence_header.additional_frame_id_length_minus_1! + sequence_header.delta_frame_id_length_minus_2! + 3;
         }
-        let allFrames = (1 << NUM_REF_FRAMES) - 1;
+        const allFrames = (1 << NUM_REF_FRAMES) - 1;
 
         let show_existing_frame = false;
         let frame_type = 0;
@@ -652,7 +664,7 @@ class AV1OBUParser {
         }
         result.keyframe = keyframe;
 
-        let disable_cdf_update = gb.readBool();
+        const disable_cdf_update = gb.readBool();
         let allow_screen_content_tools = sequence_header.seq_force_screen_content_tools;
         if (sequence_header.seq_force_screen_content_tools === SELECT_SCREEN_CONTENT_TOOLS) {
             allow_screen_content_tools = gb.readBits(1);
@@ -684,13 +696,13 @@ class AV1OBUParser {
             primary_ref_frame = gb.readBits(3);
         }
         if (sequence_header.decoder_model_info_present_flag) {
-            let buffer_removal_time_present_flag = gb.readBool();
+            const buffer_removal_time_present_flag = gb.readBool();
             if (buffer_removal_time_present_flag) {
-                for (let opNum = 0; opNum <= sequence_header.operating_points_cnt_minus_1!; opNum++) {
+                for (let opNum = 0; opNum <= sequence_header.operating_points_cnt_minus_1; opNum++) {
                     if (sequence_header.operating_points[opNum].decoder_model_present_for_this_op) {
-                        let opPtIdc = sequence_header.operating_points[opNum].operating_point_idc;
-                        let inTemporalLayer = (opPtIdc >> temporal_id ) & 1
-                        let inSpatialLayer = (opPtIdc >> (spatial_id + 8)) & 1
+                        const opPtIdc = sequence_header.operating_points[opNum].operating_point_idc;
+                        const inTemporalLayer = (opPtIdc >> temporal_id ) & 1
+                        const inSpatialLayer = (opPtIdc >> (spatial_id + 8)) & 1
                         if (opPtIdc === 0 || (inTemporalLayer && inSpatialLayer)) {
                             gb.readBits(sequence_header.buffer_removal_time_length_minus_1 + 1);
                         }
@@ -698,22 +710,20 @@ class AV1OBUParser {
                 }
             }
         }
-        let allow_high_precision_mv = 0;
-        let use_ref_frame_mvs = 0;
-        let allow_intrabc = 0;
+        const allow_high_precision_mv = 0;
+        const use_ref_frame_mvs = 0;
+        const allow_intrabc = 0;
         let refresh_frame_flags = allFrames;
         if (!(frame_type === SWITCH_FRAME || (frame_type == KEY_FRAME && show_frame))) {
             refresh_frame_flags = gb.readBits(8);
         }
-        // AV1 spec 5.9.2: ref_order_hint[] is only present for inter frames.
-        // KEY / INTRA_ONLY で読むと frame size 以降がずれ、render size が壊れ
-        // Chrome MSE が natural size 異常で APPEND_FAILED になる。
-        if (!keyframe
-                && error_resilient_mode
-                && sequence_header.enable_order_hint
-                && sequence_header.order_hint_bits > 0) {
-            for (let i = 0; i < NUM_REF_FRAMES; i++) {
-                gb.readBits(sequence_header.order_hint_bits);
+        // AV1 spec 5.9.2: ref_order_hint[] は FrameIsIntra でないか、全参照を更新しないフレームにだけある (upstream fa59f65)
+        // order_hint_bits が 0 のときに readBits(0) を呼ぶと残りの語を読んでしまうため、0 のときは読まない (Kikyo のフォーク)
+        if (!keyframe || refresh_frame_flags !== allFrames) {
+            if (error_resilient_mode && sequence_header.enable_order_hint && sequence_header.order_hint_bits > 0) {
+                for (let i = 0; i < NUM_REF_FRAMES; i++) {
+                    gb.readBits(sequence_header.order_hint_bits);
+                }
             }
         }
         if (keyframe){
@@ -729,7 +739,7 @@ class AV1OBUParser {
         // fmp4 can't support reference frame resolution change, so ignored
 
         gb.destroy();
-        gb = null;
+        gb = null!;
         return result;
     }
 
@@ -809,13 +819,13 @@ class AV1OBUParser {
         }
         let SuperresDenom = 8 /* SUPERRES_NUM */;
         if (use_superress) {
-            let coded_denom = gb.readBits(3 /* SUPERRES_DENOM_BITS */);
+            const coded_denom = gb.readBits(3 /* SUPERRES_DENOM_BITS */);
             SuperresDenom = coded_denom + 9; /* SUPERRES_DENOM_MIN */
         }
-        let UpscaledWidth = FrameWidth;
+        const UpscaledWidth = FrameWidth;
         FrameWidth = Math.floor((UpscaledWidth * 8 /* SUPERRES_NUM */ + (SuperresDenom / 2)) / SuperresDenom)
 
-        let render_and_frame_size_different = gb.readBool();
+        const render_and_frame_size_different = gb.readBool();
         let RenderWidth = UpscaledWidth;
         let RenderHeight = FrameHeight;
         if (render_and_frame_size_different) {

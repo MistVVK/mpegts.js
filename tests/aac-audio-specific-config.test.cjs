@@ -20,17 +20,23 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 
 const {AudioSpecificConfig} = require('../src/demux/aac.ts');
+const browserModule = require('../src/utils/browser.ts');
 
 const CHROMIUM_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36';
 const FIREFOX_UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:144.0) Gecko/20100101 Firefox/144.0';
 
+// Browser は読み込みのときに一度だけ UA を判定するため、判定結果を差し替えて元に戻す
 function withUserAgent(userAgent, callback) {
-    const previous = global.navigator;
-    global.navigator = {userAgent};
+    const browser = browserModule.default;
+    const previous = {...browser};
+    Object.assign(browser, browserModule.parseUserAgent(userAgent));
     try {
         return callback();
     } finally {
-        global.navigator = previous;
+        for (const key of Object.keys(browser)) {
+            delete browser[key];
+        }
+        Object.assign(browser, previous);
     }
 }
 

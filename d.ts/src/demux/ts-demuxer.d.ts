@@ -24,6 +24,7 @@ declare class TSDemuxer extends BaseDemuxer {
     private audio_last_sample_pts_;
     private opus_next_sample_pts_;
     private aac_last_incomplete_data_;
+    private mp3_last_incomplete_data_;
     private selected_audio_pid_;
     private selected_audio_kind_;
     private has_video_;

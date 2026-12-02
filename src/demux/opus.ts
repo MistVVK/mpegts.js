@@ -124,7 +124,7 @@ export function getOpusPacketDurationSamples(data: Uint8Array): number | null {
 
     const toc = data[0];
     const frame_duration = frame_durations[toc >>> 3];
-    let frame_count: number;
+    let frame_count = 0;
     switch (toc & 0x03) {
         case 0:
             frame_count = 1;
